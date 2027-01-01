@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block preheader %}Recap of {{ meeting_title }}{% if tasks %}: you have {{ tasks|length }} task{{ "s" if tasks|length != 1 }}{% endif %}.{% endblock %}
+{% block content %}
+<h1 style="margin:0 0 4px;font-size:22px;line-height:30px;">{{ meeting_title }}</h1>
+<p style="margin:0 0 16px;font-size:13px;color:#5b6b82;">{{ meeting_date }}</p>
+<p style="margin:0 0 16px;font-size:15px;line-height:24px;color:#334155;">Hi{% if name %} {{ name }}{% endif %},</p>
+<p style="margin:0 0 16px;font-size:15px;line-height:24px;color:#334155;">{{ intro }}</p>
+{% if highlights %}
+<h2 style="margin:20px 0 8px;font-size:16px;">What was decided</h2>
+<ul style="margin:0 0 16px;padding-left:20px;font-size:15px;line-height:24px;color:#334155;">
+  {% for h in highlights %}<li style="margin-bottom:4px;">{{ h }}</li>{% endfor %}
+</ul>
+{% endif %}
+<h2 style="margin:20px 0 8px;font-size:16px;">Your tasks</h2>
+{% if tasks %}
+{% for t in tasks %}
+<div style="margin:0 0 8px;padding:12px 14px;border:1px solid #e2e8f0;border-radius:10px;">
+  <div style="font-size:15px;font-weight:600;line-height:22px;">{% if t.priority == "urgent" %}<span style="display:inline-block;margin-right:6px;padding:1px 8px;border-radius:999px;background:#fee2e2;color:#b91c1c;font-size:11px;font-weight:700;">URGENT</span>{% endif %}{{ t.title }}</div>
+  <div style="font-size:13px;color:#5b6b82;">{{ ("Due " ~ t.due) if t.due else "No due date" }}</div>
+</div>
+{% endfor %}
+{% else %}
+<p style="margin:0 0 16px;font-size:15px;line-height:24px;color:#5b6b82;">No tasks for you from this meeting.</p>
+{% endif %}
+{% if closing %}<p style="margin:16px 0 0;font-size:15px;line-height:24px;color:#334155;">{{ closing }}</p>{% endif %}
+{% with url=meeting_url, label="Open the meeting notes" %}{% include "_button.html" %}{% endwith %}
+{% endblock %}

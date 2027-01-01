@@ -1,7 +1,8 @@
 """Tiny scheduler: wakes up every few minutes and queues periodic jobs for the worker.
 
-- daily at REMINDER_HOUR (REMINDER_TIMEZONE): task reminders + admin digest
-- hourly: rescue live recordings that were interrupted (e.g. the laptop was closed)
+- daily at REMINDER_HOUR (REMINDER_TIMEZONE): nudge agent (or plain reminders) + admin digest
+- hourly: rescue live recordings that were interrupted (e.g. the laptop was closed), and let the
+  meeting-prep agent draft agendas for meetings in the next 24 hours
 
 Run: python -m meetmind.scheduler   (the `scheduler` container does this)
 A Redis key per day/hour makes sure each job is queued once, even if the scheduler restarts.
@@ -32,7 +33,8 @@ def tick(settings: Settings, redis: Redis, now: datetime | None = None) -> list[
         queued.append("send_daily_reminders")
     if redis.set(f"meetmind:sched:hourly:{now:%Y-%m-%d-%H}", 1, nx=True, ex=7200):
         task_queue.enqueue(settings, "meetmind.jobs.rescue_recordings")
-        queued.append("rescue_recordings")
+        task_queue.enqueue(settings, "meetmind.jobs.prepare_upcoming_meetings")
+        queued += ["rescue_recordings", "prepare_upcoming_meetings"]
     return queued
 
 

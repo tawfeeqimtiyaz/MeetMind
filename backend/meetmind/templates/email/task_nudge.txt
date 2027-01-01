@@ -1,0 +1,13 @@
+Hi{% if name %} {{ name }}{% endif %},
+
+{{ message }}
+{% if note %}
+
+"{{ note }}"{% if sender %} - {{ sender }}{% endif %}
+{% endif %}
+
+{% for t in tasks %}- {% if t.priority == "urgent" %}[URGENT] {% endif %}{{ t.title }} ({{ t.when }})
+{% endfor %}
+Open my tasks: {{ tasks_url }}
+
+- MeetMind

@@ -87,10 +87,19 @@ def propose(settings: Settings, db, meeting: Meeting, instruction: str) -> tuple
     today = _today_in(meeting)
     people = _people(db, meeting)
     tasks = list(meeting.tasks)
+    try:  # team memory: "Maya usually handles: documentation, api"
+        from ..agents import memory
+
+        with memory.open_store(settings.database_url) as store:
+            hints = memory.hints(store, meeting.organization_id)
+    except Exception:  # noqa: BLE001 - memory is a bonus
+        hints = {}
     user_msg = (
         f"MEETING: {meeting.title}\nTODAY: {today:%A %Y-%m-%d}\n"
         f"DATE TABLE:\n{date_table(today, 14)}\n\n"
-        "PEOPLE:\n" + "\n".join(f"- {n or e.split('@')[0]} <{e}>" for n, e in people) + "\n\n"
+        "PEOPLE:\n" + "\n".join(f"- {n or e.split('@')[0]} <{e}>"
+                                + (f" (usually handles: {', '.join(hints[e])})" if hints.get(e) else "")
+                                for n, e in people) + "\n\n"
         "TASKS:\n" + ("\n".join(_task_line(i, t) for i, t in enumerate(tasks, 1)) or "(none yet)") + "\n\n"
         f"ADMIN'S INSTRUCTION:\n<<<\n{instruction}\n>>>"
     )

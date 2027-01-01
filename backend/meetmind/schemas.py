@@ -167,3 +167,26 @@ class AskAllIn(_In):
 class AssistantIn(_In):
     """A plain-language instruction for the task assistant, e.g. "give the docs to Maya, ASAP"."""
     instruction: str = Field(min_length=3, max_length=2000)
+
+
+# ---------- agents ----------
+
+class AgentSettingPatch(_In):
+    enabled: bool | None = None
+    auto: bool | None = None
+
+
+class ActionDecisionIn(BaseModel):
+    """Approve as drafted, or with the admin's edits (same shape as the action's payload)."""
+    model_config = ConfigDict(extra="forbid")
+    payload: dict | None = None
+
+
+class AgentRunIn(_In):
+    meeting_id: uuid.UUID
+
+
+class ChatIn(_In):
+    """A message for the supervisor: a question, or (admins) a request like 'remind Maya about the bug'."""
+    message: str = Field(min_length=1, max_length=2000)
+    history: list[ChatTurn] = Field(default_factory=list, max_length=12)

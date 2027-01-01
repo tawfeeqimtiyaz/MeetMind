@@ -30,6 +30,8 @@ class Organization(TimestampMixin, Base):
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     name: Mapped[str] = mapped_column(String(120))
+    # per agent: {"followup": {"enabled": true, "auto": false}, ...}; missing = the defaults in agents/base.py
+    agent_settings: Mapped[dict | None] = mapped_column(JSONType)
 
     users: Mapped[list["User"]] = relationship(back_populates="organization")
 
@@ -174,6 +176,9 @@ class Task(TimestampMixin, Base):
     # Reminder emails already sent (so each is sent once)
     due_reminder_sent_on: Mapped[date | None] = mapped_column(Date)
     overdue_reminder_sent_on: Mapped[date | None] = mapped_column(Date)
+    # nudge agent: how often the owner was reminded, so repeated misses can be escalated to an admin
+    nudge_count: Mapped[int] = mapped_column(default=0)
+    last_nudged_on: Mapped[date | None] = mapped_column(Date)
 
     meeting: Mapped[Meeting] = relationship(back_populates="tasks")
     assignee: Mapped[User | None] = relationship()
@@ -234,6 +239,36 @@ class Slide(TimestampMixin, Base):
 
     meeting: Mapped[Meeting] = relationship(back_populates="slides")
     added_by: Mapped[User | None] = relationship()
+
+
+class AgentAction(TimestampMixin, Base):
+    """Something an agent wants to do (send a recap, a reminder, an agenda, fix an overdue task).
+    It waits in the Approvals inbox unless the agent may act on its own; every action is kept as an audit log."""
+    __tablename__ = "agent_actions"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    organization_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("organizations.id", ondelete="CASCADE"), index=True)
+    agent: Mapped[str] = mapped_column(String(30))   # followup | nudge | escalation | prep
+    kind: Mapped[str] = mapped_column(String(30))    # recap_email | nudge_email | escalation | agenda
+    # pending (waiting for an admin) | done | rejected | failed
+    status: Mapped[str] = mapped_column(String(20), default="pending", index=True)
+    title: Mapped[str] = mapped_column(String(300))
+    summary: Mapped[str | None] = mapped_column(Text)
+    payload: Mapped[dict | None] = mapped_column(JSONType)   # the draft (editable before approving)
+    warnings: Mapped[list | None] = mapped_column(JSONType)  # e.g. the safety check flagged the source text
+    auto: Mapped[bool] = mapped_column(default=False)        # acted without waiting for approval
+    meeting_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("meetings.id", ondelete="CASCADE"), index=True)
+    task_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("tasks.id", ondelete="SET NULL"))
+    thread_id: Mapped[str | None] = mapped_column(String(120))  # the paused LangGraph run
+    ai_model: Mapped[str | None] = mapped_column(String(120))
+    requested_by_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    decided_by_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    result: Mapped[dict | None] = mapped_column(JSONType)
+    error: Mapped[str | None] = mapped_column(Text)
+
+    meeting: Mapped[Meeting | None] = relationship()
+    decided_by: Mapped[User | None] = relationship(foreign_keys=[decided_by_id])
 
 
 class AgentRun(TimestampMixin, Base):

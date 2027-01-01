@@ -116,6 +116,28 @@ def send_task_reminder(settings: Settings, user, overdue: list[dict], due_soon: 
                  name=user.name, overdue=overdue, due_soon=due_soon, tasks_url=f"{settings.app_base_url}/member.html")
 
 
+# ---------- written by agents (approved by an admin, or sent on their own when allowed) ----------
+
+def send_meeting_recap(settings: Settings, to: str, *, subject: str, name: str | None, meeting_title: str,
+                       meeting_date: str, intro: str, highlights: list[str], tasks: list[dict], closing: str,
+                       meeting_url: str) -> bool:
+    return _send(settings, to, subject, "meeting_recap", name=name, meeting_title=meeting_title,
+                 meeting_date=meeting_date, intro=intro, highlights=highlights, tasks=tasks, closing=closing,
+                 meeting_url=meeting_url)
+
+
+def send_task_nudge(settings: Settings, to: str, *, subject: str, name: str | None, message: str,
+                    tasks: list[dict], note: str | None = None, sender: str | None = None) -> bool:
+    return _send(settings, to, subject, "task_nudge", name=name, message=message, tasks=tasks, note=note,
+                 sender=sender, tasks_url=f"{settings.app_base_url}/tasks.html")
+
+
+def send_meeting_agenda(settings: Settings, to: str, *, subject: str, name: str | None, meeting_title: str,
+                        when: str, goal: str, items: list[dict], prep_notes: list[str], meeting_url: str) -> bool:
+    return _send(settings, to, subject, "meeting_agenda", name=name, meeting_title=meeting_title, when=when,
+                 goal=goal, items=items, prep_notes=prep_notes, meeting_url=meeting_url)
+
+
 def send_admin_digest(settings: Settings, admin, organization: str, **sections) -> bool:
     attention = len(sections["review"]) + len(sections["failed"]) + len(sections["overdue"]) + len(sections["urgent"])
     return _send(settings, admin.email, f"MeetMind: {attention} thing{'s' if attention != 1 else ''} need your attention",

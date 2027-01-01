@@ -25,13 +25,16 @@ def _fmt(d: date | None) -> str:
     return d.strftime("%a %d %b") if d else "no date"
 
 
-def send_task_reminders(session_factory: sessionmaker, settings: Settings, today: date) -> int:
-    """Email each owner about their due-soon and overdue tasks. Returns the number of emails."""
+def send_task_reminders(session_factory: sessionmaker, settings: Settings, today: date,
+                        skip_org_ids: set[str] | None = None) -> int:
+    """Email each owner about their due-soon and overdue tasks. Returns the number of emails.
+    `skip_org_ids`: organizations whose reminders the nudge agent writes instead."""
     with session_factory() as db:
         tasks = db.scalars(
             select(Task).join(User, Task.assignee_id == User.id)
             .where(Task.approved.is_(True), Task.status != "done", Task.due_date.is_not(None), User.status == "active")
         ).all()
+        tasks = [t for t in tasks if str(t.organization_id) not in (skip_org_ids or set())]
         by_user: dict = defaultdict(lambda: {"overdue": [], "due_soon": [], "tasks": []})
         for t in tasks:
             bucket = by_user[t.assignee]

@@ -1,0 +1,18 @@
+Hi{% if name %} {{ name }}{% endif %},
+
+Agenda: {{ meeting_title }} ({{ when }})
+{% if goal %}
+Goal: {{ goal }}
+{% endif %}
+
+{% for i in items %}{{ loop.index }}. {{ i.title }}{% if i.owner_name %} ({{ i.owner_name }}){% endif %} - {{ i.minutes }} min
+{% if i.why %}   {{ i.why }}
+{% endif %}{% endfor %}
+{% if prep_notes %}
+Before the meeting:
+{% for n in prep_notes %}- {{ n }}
+{% endfor %}{% endif %}
+
+Meeting: {{ meeting_url }}
+
+- MeetMind

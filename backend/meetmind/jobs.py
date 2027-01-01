@@ -99,10 +99,62 @@ def send_daily_reminders(day: str | None = None) -> None:
 
     from .reminders import send_admin_digests, send_task_reminders
 
+    from .agents import REGISTRY, default_agent_deps
+    from .agents.nudge import daily
+
     deps = _deps()
     today = date.fromisoformat(day) if day else date.today()
-    send_task_reminders(deps.session_factory, deps.settings, today)
+    # teams with the nudge agent on get agent-written reminders (and escalations); the others the plain ones
+    nudged = daily(default_agent_deps(deps.settings, deps.session_factory), today, REGISTRY)
+    send_task_reminders(deps.session_factory, deps.settings, today, skip_org_ids=set(nudged["orgs"]))
     send_admin_digests(deps.session_factory, deps.settings, today)
+
+
+def run_agent_job(name: str, target: dict) -> None:
+    """Run one agent in the background (e.g. the follow-up agent after a meeting is approved)."""
+    from .agents import default_agent_deps, get_agent, run_agent
+    from .agents.base import is_enabled
+
+    deps = _deps()
+    agent_deps = default_agent_deps(deps.settings, deps.session_factory)
+    if target.get("meeting_id"):
+        import uuid
+
+        from .models import Meeting
+
+        with deps.session_factory() as db:
+            meeting = db.get(Meeting, uuid.UUID(target["meeting_id"]))
+            if meeting is None or not is_enabled(db, meeting.organization_id, name):
+                return
+    action_id = run_agent(get_agent(name), agent_deps, target)
+    log.info("%s agent: %s", name, f"action {action_id}" if action_id else "nothing to do")
+
+
+def prepare_upcoming_meetings() -> int:
+    """Hourly: the meeting-prep agent drafts agendas for meetings in the next 24 hours."""
+    from datetime import datetime, timedelta, timezone
+
+    from sqlalchemy import select
+
+    from .agents import default_agent_deps, get_agent, run_agent
+    from .agents.base import is_enabled
+    from .models import Meeting
+
+    deps = _deps()
+    now = datetime.now(timezone.utc)
+    with deps.session_factory() as db:
+        meetings = [(str(m.id), m.organization_id) for m in db.scalars(select(Meeting).where(
+            Meeting.status == "scheduled", Meeting.scheduled_at > now, Meeting.scheduled_at <= now + timedelta(hours=24)))]
+        meetings = [mid for mid, org in meetings if is_enabled(db, org, "prep")]
+    agent_deps = default_agent_deps(deps.settings, deps.session_factory)
+    drafted = 0
+    for meeting_id in meetings:
+        try:
+            drafted += bool(run_agent(get_agent("prep"), agent_deps, {"meeting_id": meeting_id}))
+        except Exception:  # noqa: BLE001 - one meeting must not stop the others
+            log.exception("Agenda for meeting %s failed", meeting_id)
+    log.info("Meeting prep: %d agenda(s) drafted", drafted)
+    return drafted
 
 
 def rescue_recordings() -> None:

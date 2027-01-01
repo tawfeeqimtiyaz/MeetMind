@@ -1,0 +1,22 @@
+Hi{% if name %} {{ name }}{% endif %},
+
+{{ meeting_title }} ({{ meeting_date }})
+
+{{ intro }}
+{% if highlights %}
+
+What was decided:
+{% for h in highlights %}- {{ h }}
+{% endfor %}{% endif %}
+
+Your tasks:
+{% if tasks %}{% for t in tasks %}- {% if t.priority == "urgent" %}[URGENT] {% endif %}{{ t.title }} ({{ ("due " ~ t.due) if t.due else "no due date" }})
+{% endfor %}{% else %}No tasks for you from this meeting.
+{% endif %}
+{% if closing %}
+{{ closing }}
+{% endif %}
+
+Meeting notes: {{ meeting_url }}
+
+- MeetMind

@@ -132,6 +132,19 @@ def clean_summary(text: str) -> str:
     return re.sub(r"\s{2,}", " ", out).strip()
 
 
+def _after_meeting_completed(settings: Settings, db, meeting: Meeting) -> None:
+    """Team memory learns from the approved tasks; the follow-up agent drafts a recap (in the background)."""
+    from ..agents import memory
+    from ..agents.base import is_enabled
+
+    memory.remember_tasks(settings, [t for t in meeting.tasks if t.approved])
+    try:
+        if is_enabled(db, meeting.organization_id, "followup"):
+            task_queue.enqueue(settings, "meetmind.jobs.run_agent_job", "followup", {"meeting_id": str(meeting.id)})
+    except Exception:  # noqa: BLE001 - a recap is a bonus
+        log.warning("Could not queue the follow-up agent for meeting %s", meeting.id, exc_info=True)
+
+
 def build_graph(deps: PipelineDeps, checkpointer):
     sf = deps.session_factory
 
@@ -319,6 +332,7 @@ def build_graph(deps: PipelineDeps, checkpointer):
             meeting.ai_thread_id = None
             db.commit()
             notifications.notify_tasks_assigned(deps.settings, meeting, newly_approved)
+            _after_meeting_completed(deps.settings, db, meeting)
         return {}
 
     def after_save(state: PipelineState) -> str:
