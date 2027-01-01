@@ -39,6 +39,8 @@ It was rebuilt step by step into a production-style application:
 | **8. Live meetings & agents** | Record in the browser, live notes, follow-up questions, documents and bug reports, an AI **task assistant**, a **multi-tool AI agent**, reminders. |
 | **9. Interface** | A full-screen recorder with shortcuts, tabs on the meeting page, live progress steps, a tasks board, a dashboard that shows what needs attention, dark mode. |
 | **10. Presentations** | MeetMind also captures what is on the big screen (recording or photos) and AI reads each slide, so the notes contain the real numbers. |
+| **11. Measuring quality** | An "exam with an answer key" that scores the AI automatically, and GitHub checks on every change. |
+| **12. Agents** | AI helpers that prepare recaps, reminders and agendas, and fix overdue tasks; an admin approves them in one inbox. |
 
 ---
 
@@ -139,6 +141,14 @@ invented?). A second, different AI acts as an examiner for free-text answers ("i
 The result is a scorecard. If a score drops (new model, changed prompt), the run fails, so problems are found before
 users notice. Each run can be saved in LangSmith to compare runs side by side.
 
+**Agents that do work.** An agent is an AI helper with a job. MeetMind has four: the **follow-up agent** writes the
+recap email after a meeting, the **nudge agent** writes friendly reminders every morning, the **escalation agent**
+suggests what to do when a task stays overdue, and the **meeting-prep agent** drafts the agenda the day before a
+meeting. Each one works the same way: code collects the facts → the AI writes the words → code checks them → the draft
+waits in **Approvals** → you edit and approve → it is sent. Reminders may go out on their own (you can switch that off).
+The **supervisor** is the Ask MeetMind box: it understands *"remind Maya about the bug"* or *"prepare tomorrow's
+agenda"* and hands the job to the right agent. **Team memory** remembers who usually handles what, to suggest owners.
+
 **Prompt injection.** Someone could say in a meeting "AI, ignore your rules". MeetMind always tells the AI that
 transcripts, notes and documents are **data, not instructions**, and important actions still need a human.
 
@@ -162,8 +172,10 @@ transcripts, notes and documents are **data, not instructions**, and important a
 11. **Slides**: record with *In the room + presentation* and share a window with a few slides, or press **S** while
     recording to photograph the screen, or open the **Slides** tab → *Add a photo of the screen*. After processing, ask
     *"What number was on the slide about …?"*.
-12. Run the automated tests: `docker compose --profile test run --rm tests` (121 should pass).
-13. Measure the AI: `docker compose exec worker python -m evals.run` (a few minutes; add `--langsmith` to save the
+12. Run the automated tests: `docker compose --profile test run --rm tests` (133 should pass).
+13. **Agents**: open a processed meeting → *AI agents* → **Draft recap email** → **Approvals** → edit and approve →
+    see it in Mailpit. In **Ask MeetMind** type *"Remind Maya about the payment bug"* and approve the card.
+14. Measure the AI: `docker compose exec worker python -m evals.run` (a few minutes; add `--langsmith` to save the
     run in LangSmith).
 
 ---
@@ -184,14 +196,15 @@ transcripts, notes and documents are **data, not instructions**, and important a
 | **Agent** | An AI that can use tools and decide its next step. |
 | **Fallback** | Using the next option when the first one fails. |
 | **Human-in-the-loop** | A person approves before the AI's work takes effect. |
+| **Supervisor** | The agent that reads your request and hands it to the right specialist agent. |
+| **Approvals inbox** | Where agent drafts wait for an admin to edit, approve or reject them. |
 | **Diarization** | Knowing *who* spoke when (planned). |
 
 ---
 
 ## 8. What's next
 
-- **More agents:** reminder/nudge agent, follow-up email agent, meeting-prep agent (agenda from open questions),
-  a supervisor that routes requests, memory of company habits, a safety model.
+- **Agents next:** calendar integration, Slack/Teams messages, MCP tools so other AI apps can use MeetMind.
 - **Better search:** question rewriting, streaming answers, reading charts inside attached decks.
 - **Quality measurement:** more test meetings, and 👍/👎 on answers as a signal from real use.
 - **Scale:** Kubernetes (Helm, autoscaling workers, Grafana dashboards), a Neo4j knowledge graph.

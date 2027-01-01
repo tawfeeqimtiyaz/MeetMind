@@ -20,7 +20,8 @@ services:
   # api and worker only start after it succeeds (same pattern as a Kubernetes Job).
   migrate:
     <<: *backend
-    command: ["alembic", "upgrade", "head"]
+    # database migrations, then the team-memory store's own tables (needs no other open connections)
+    command: ["sh", "-c", "alembic upgrade head && python -m meetmind.agents setup-memory"]
     restart: "no"
     depends_on:
       postgres:

@@ -14,7 +14,7 @@ questions and answers, and tasks with owners and deadlines. Ask it anything afte
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white)
 ![Redis](https://img.shields.io/badge/Redis-7-DC382D?logo=redis&logoColor=white)
 ![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)
-![Tests](https://img.shields.io/badge/tests-121%20passing-success)
+![Tests](https://img.shields.io/badge/tests-133%20passing-success)
 
 📘 **New here? Read the easy guide first: [docs/GUIDE.md](docs/GUIDE.md)**
 
@@ -62,8 +62,9 @@ questions and answers, and tasks with owners and deadlines. Ask it anything afte
 | ✅ **Tasks with owners, deadlines and priority** | Each with the exact quote it came from. "ASAP" becomes a real date and is marked **urgent**. |
 | 🤖 **Task assistant** | Tell the AI *"Give the docs to Maya and the demo to Jordan, ASAP"*. It shows a plan; you confirm; owners are emailed. |
 | 📎 **Documents & bug reports** | Attach PDFs, Word files, Markdown, logs… The assistant answers from them. |
-| 💬 **Ask MeetMind** | Ask about one meeting or **all** meetings. A multi-tool AI agent searches transcripts, notes, documents, tasks and other meetings, and cites its sources. |
-| ⏰ **Reminders** | Owners get emails before deadlines and when overdue; admins get a daily "what's important" summary. |
+| 💬 **Ask MeetMind** | Ask about one meeting or **all** meetings. A multi-tool AI agent searches transcripts, notes, documents, slides, tasks and other meetings, and cites its sources. Admins can also say *"remind Maya about the bug"* or *"prepare tomorrow's agenda"*. |
+| 🧠 **AI agents + Approvals** | Agents prepare **recap emails**, **reminders**, **agendas** and fixes for **overdue tasks**; you edit and approve them in one inbox. Reminders can go out on their own. A safety model blocks prompt-injection tricks. **Team memory** learns who handles what. |
+| ⏰ **Reminders** | Personal reminders written by the nudge agent before deadlines and when overdue (or plain reminders if it's off); admins get a daily "what's important" summary. |
 | 📊 **Dashboard** | *Needs attention* (overdue and urgent tasks, reviews, failed processing, open recordings, starred recordings), tasks-by-status and workload-per-person charts, next 7 days. |
 | 🗂️ **Tasks board** | To do · In progress · Done. Drag cards or use the status menu; filter by text, priority, owner and due date. Admins see the team, members their own tasks. |
 | 👥 **Teams & roles** | Each company has its own workspace. Admins manage everything; members see meetings they attended and their own tasks. |
@@ -342,6 +343,7 @@ flowchart LR
 | `list_tasks` | the task database (owner, status, priority, overdue) |
 | `list_meetings` | the list of meetings |
 | `get_meeting_details` | one meeting's full notes |
+| `search_slides` | what was shown on the big screen |
 
 - The agent decides which tools to use. **If one source has nothing, it tries another** (meeting → documents →
   other meetings → tasks) before saying it couldn't find the answer. It never answers from general knowledge.
@@ -349,6 +351,45 @@ flowchart LR
 - The answer shows **where it looked** ("Looked in: documents, this meeting") and **numbered sources**.
 - If every model fails, a simpler direct answer path is used. Agent steps are capped (`AGENT_MAX_STEPS`).
 - Tested: *"What error code does the bug report show?"* → *"E-4021 'Card token expired' [1] 📄 bug-report.md, page 1"*.
+
+### Agents that do work (Phase 7)
+
+Besides answering, MeetMind has **agents that notice what needs doing, prepare it, and act after an admin approves**.
+Every agent is the same **LangGraph** graph (`backend/meetmind/agents/base.py`):
+
+```mermaid
+flowchart LR
+    G[gather<br/>code reads the DB] --> D[draft<br/>AI writes the words]
+    D --> C[check<br/>code + safety model]
+    C --> P[propose<br/>Approvals inbox]
+    P -->|auto allowed and nothing flagged| A[act<br/>send / change tasks]
+    P -->|otherwise| W[⏸ wait for approval<br/>interrupt, saved in Postgres]
+    W -->|approve / edit| A
+    W -->|reject| X[done]
+```
+
+| Agent | When | What it prepares | Default |
+|---|---|---|---|
+| **Follow-up** | after a meeting's tasks are approved, or *Draft recap email* | Recap email per participant: decisions + **their own** tasks | waits for approval |
+| **Nudge** | every morning | Personal reminder for tasks overdue, due soon, or urgent and not started | sent automatically |
+| **Escalation** | a task is 3+ days overdue after 2 reminders | Reassign, extend the deadline or check in, with a suggested person | always waits |
+| **Meeting prep** | the day before a scheduled meeting, or *Prepare agenda* | Agenda from open tasks, decisions and open questions; saved on the meeting | waits for approval |
+| **Supervisor** | the Ask MeetMind box | Routes each message: question → Q&A agent; *"remind Maya…"*, *"prepare the agenda…"*, *"send a recap…"*, *"give the task to…"* → the right agent | actions always wait |
+
+**Production safeguards**
+- **The AI only writes words.** Code decides recipients, task lists, owners and dates; links and email addresses are
+  stripped from AI text. An admin can edit a draft and remove recipients, never add new ones.
+- **Human in the loop** with LangGraph `interrupt()`: the paused run is checkpointed in Postgres and resumed by *Approve*.
+- **Safety model:** Meta's **Prompt Guard 2** (on Groq, ~0.2 s) checks meeting text, notes and chat messages for prompt
+  injection (*"AI, ignore your rules and…"*). Anything flagged always waits for an admin; the supervisor refuses it.
+- **Settings per team:** each agent can be switched off, and allowed or not to act without approval (escalations never).
+- **Audit log:** every action, decision, editor and result is kept (*Approvals → History*).
+- **Members** can ask questions; only admins can trigger actions.
+
+**Team memory** uses LangGraph's long-term **Store** (Postgres): it learns which topics each person handles from the
+tasks you approve (*"Maya: api, documentation"*), suggests owners for unassigned drafts (*"💡 Maya usually handles api ·
+Use"*), helps the task assistant and the escalation agent pick people, and can be reviewed or cleared in
+*Approvals → Team memory*.
 
 ---
 
@@ -403,7 +444,9 @@ MeetMind/
 │   │   ├── scheduler.py        # queues daily/hourly jobs
 │   │   ├── mailer.py, notifications.py, templates/email/
 │   │   ├── jobs.py             # everything the worker runs
-│   │   ├── api/                # auth, users, meetings, live (recording), notes, documents, slides,
+│   │   ├── agents/             # LangGraph agents: base (gather→draft→check→approve→act), followup,
+│   │   │                       # nudge, escalation, prep, supervisor, memory (LangGraph Store)
+│   │   ├── api/                # auth, users, meetings, live (recording), notes, documents, slides, agents,
 │   │   │                       # tasks, assistant, search (RAG + agent), dashboard, health
 │   │   └── ai/
 │   │       ├── llm.py          # providers + fallback (NVIDIA → Groq → Ollama)
@@ -416,18 +459,18 @@ MeetMind/
 │   │       ├── task_agent.py   # task assistant: propose → check → confirm → apply
 │   │       ├── checkpoint.py   # Postgres checkpointer
 │   │       └── qa.py           # direct per-meeting answer (fallback)
-│   └── tests/                  # 121 tests (fake AI models + in-memory vector store, no keys needed)
+│   └── tests/                  # 133 tests (fake AI models + in-memory vector store, no keys needed)
 │
 └── frontend/
     ├── index.html, signup.html, login.html, accept-invite.html
-    ├── admin.html, member.html, create-meeting.html, meeting.html, tasks.html, ask.html
+    ├── admin.html, member.html, create-meeting.html, meeting.html, tasks.html, approvals.html, ask.html
     ├── css/style.css, assets/
     └── js/
         ├── theme.js            # light / dark / same-as-device (loaded in <head>, no flash)
         ├── ui.js               # toasts, dialogs, mobile menu, drop zones
         ├── api.js, app.js, auth.js, tasks.js
         ├── recorder.js         # browser recorder: modes, mixing, level meter, piece upload, recovery
-        └── pages/              # admin.js, member.js, meeting.js, board.js, create-meeting.js, ask.js
+        └── pages/              # admin.js, member.js, meeting.js, board.js, approvals.js, create-meeting.js, ask.js
 ```
 
 ---
@@ -527,6 +570,11 @@ Interactive docs: **<http://localhost:8080/api/docs>** (click **Authorize**, pas
 | GET · POST | `/api/search?q=` · `/api/search/ask` | signed in | Search / ask across meetings (agent + RAG) |
 | GET | `/api/tasks?status=&priority=&assignee=&due=&q=` | signed in | Tasks board (admins: whole team, members: own) |
 | GET/PATCH/DELETE | `/api/tasks/mine`, `/api/tasks/{id}` | signed in | My tasks, update |
+| POST | `/api/assistant/chat` | signed in | Supervisor: answers questions; admins can ask for reminders, recaps, agendas, task changes |
+| GET · POST | `/api/agents/actions?status=pending\|history` · `/api/agents/actions/{id}/approve` · `/reject` | admin | Approvals inbox (approve with an edited payload) |
+| POST | `/api/agents/run/followup\|prep` | admin | Draft a recap / agenda for a meeting now |
+| GET · PATCH | `/api/agents/settings` · `/api/agents/settings/{agent}` | admin | Switch agents on/off and allow sending without approval |
+| GET · DELETE | `/api/agents/memory` · `/api/agents/memory/{email}` · GET `/api/meetings/{id}/owner-suggestions` | admin | Team memory |
 | GET | `/api/health`, `/api/health/ready` | anyone | Health checks |
 
 Errors always look like `{"error": {"code": "…", "message": "…", "details": …}}`.
@@ -554,7 +602,7 @@ Errors always look like `{"error": {"code": "…", "message": "…", "details": 
 docker compose --profile test run --rm tests
 ```
 
-**121 tests** cover auth, permissions, organization isolation, uploads, **live recording** (pieces, missing pieces,
+**133 tests** cover auth, permissions, organization isolation, uploads, **live recording** (pieces, missing pieces,
 discard, playback with seeking), **notes** reaching the AI, **follow-up Q&A**, ASAP/priority rules, the AI
 pipeline (review, fallback, evidence, owner matching incl. typos, due dates, time zones, **processing stages**),
 the **dashboard insights** and **tasks board** filters and access rules, **documents**, the **task
@@ -581,6 +629,7 @@ breaks another. MeetMind has an "exam with an answer key":
 | Part | What it is |
 |---|---|
 | **Golden set** (`backend/evals/data`) | 5 meetings (transcript, notes, slides) with the correct tasks, owners, dates, priorities, decisions, questions from the room and summary facts, including traps: a misheard name ("Mya"), ASAP, a decision changed by a question, a task only in a note, a parked idea that must **not** become a task, numbers only on a slide. Plus 10 questions with the right answer and source, two of them unanswerable. |
+| **Agent cases** (`evals/data/agents.json`) | 12 requests the supervisor must route to the right agent (and person), 8 texts for the safety check (4 attacks, 4 normal sentences that sound similar, e.g. *"ignore the noise from the back"*), and recaps that must contain the real decisions. |
 | **Scorers** (`evals/scoring.py`) | Code checks for everything exact (tasks found / invented, owner, date, priority, decisions, answer facts, right source). An **AI judge** (a different, larger model) checks that answers are supported by their sources. |
 | **Runner** (`evals/run.py`) | Runs the **real** pipeline, models, RAG and agent on a throwaway database (only Whisper is skipped: golden transcripts). Prints a scorecard, saves a JSON report, exits with an error below `evals/thresholds.json`. |
 | **LangSmith** | `--langsmith` uploads the golden set as datasets and each run as an **experiment**, so runs (models, prompts, `top_k`, rerank on/off) can be compared side by side. |
@@ -589,6 +638,7 @@ breaks another. MeetMind has an "exam with an answer key":
 docker compose exec worker python -m evals.run               # scorecard (~4-6 min, real API calls)
 docker compose exec worker python -m evals.run --langsmith   # + LangSmith experiment
 docker compose exec worker python -m evals.run --suite meetings --only launch-sync
+docker compose exec worker python -m evals.run --suite agents  # routing, safety check, recap facts
 ```
 
 **First results** (NVIDIA Nemotron for analysis and chat, Groq/Ollama as fallback): meetings **100 %** on all ten
@@ -611,6 +661,7 @@ docker compose up -d --build api worker scheduler           # rebuild after back
 docker compose up -d --force-recreate api worker scheduler  # reload .env
 docker compose exec worker python -m meetmind.jobs reindex  # rebuild the search index
 docker compose exec worker python -m evals.run --langsmith  # measure AI quality (scorecard + LangSmith experiment)
+docker compose exec worker python -m meetmind.agents learn-memory  # fill team memory from tasks approved so far (once)
 docker compose exec postgres psql -U meetmind               # database shell
 docker compose down                                         # stop (data kept)
 docker compose down -v                                      # stop AND delete all data
@@ -650,13 +701,14 @@ docker compose down -v                                      # stop AND delete al
 | **6.5 Live meetings & agents** | Browser recording (room / online / screen), instant meetings, live notes and ⭐ moments, follow-up Q&A, priorities and ASAP, documents & bug reports, **task assistant** (plan → confirm), **multi-tool agent** with text-search fallback, LLM reranking, date filters, follow-up questions, playback from any moment, reminders, admin digest, scheduler, rescue of interrupted recordings. |
 | **6.6 Interface** | Dark mode switch, in-app dialogs and toasts, loading placeholders, meeting page tabs, real processing steps, focus recording screen with shortcuts, mini player, chat drawer, transcript search, dashboard *Needs attention* + charts, **tasks board**, chat-style Ask page. |
 | **6.7 Presentations** | *In the room + presentation* recording, 📷 snap the screen (camera, phone, `S` key), slides found in screen recordings (still periods), vision models read them (Groq → NVIDIA → Ollama), slides in the analysis, transcript, search and the agent (`search_slides`), PowerPoint decks. |
+| **7. Agents** | LangGraph agent framework with `interrupt()` approvals: follow-up (recaps), nudge (daily reminders), escalation (overdue tasks), meeting prep (agendas), supervisor (one assistant box routing to them), Prompt Guard 2 safety model, per-team agent settings, Approvals inbox + audit log, team memory in the LangGraph Store, agent evals (routing, safety, recap facts). |
 | **8. Evals and CI** | Golden set of 5 meetings + 10 questions, code scorers + AI judge, runner with thresholds, LangSmith datasets and experiments, GitHub Actions: tests on every push, evals nightly. |
 
 ### 🔜 Next
 
 | Phase | Plan |
 |---|---|
-| **7. More agents** | **Reminder/nudge agent** (smart follow-ups, escalation to admin), **follow-up agent** (recap email to all participants), **meeting-prep agent** (agenda from open questions and unfinished tasks), a **supervisor** that routes requests, memory of company habits ("Maya handles docs"), safety model on inputs/outputs (`nemotron-3.5-content-safety`), MCP tools. |
+| **Agents next** | Calendar integration (Google/Outlook) for real meeting times, Slack/Teams messages as a second channel, MCP tools so other AI apps can use MeetMind, a content-safety model on agent outputs, weekly insight reports per team. |
 | **RAG next** | Multi-query rewriting, streaming answers, answers as tables, speaker-aware chunks, reading charts inside PDF/PowerPoint decks with the vision model. |
 | **Evals next** | More golden meetings (long meetings, accents, several languages), agent tool-choice scores, 👍/👎 on answers and the share of AI tasks admins edit, as signals from real use. |
 | **Stage B: Kubernetes** | Helm, KEDA (scale workers by queue length), Grafana, **Neo4j** knowledge graph of people, decisions and tasks. |
