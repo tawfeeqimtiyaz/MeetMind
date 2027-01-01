@@ -94,6 +94,9 @@ def confirm(run_id: uuid.UUID, admin: AdminUser, db: DbSession, settings: Settin
                 db.execute(update(Meeting).where(Meeting.id == meeting.id).values(status="completed"))
                 db.commit()
 
+    from ..agents import memory
+
+    memory.remember_tasks(settings, applied.changed)  # team memory: who handles what
     if (run.plan or {}).get("notify_owners") and applied.changed:
         notifications.notify_tasks_assigned(settings, meeting, applied.changed,
                                             message=run.plan.get("message"), assigned_by=admin)

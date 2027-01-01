@@ -33,6 +33,15 @@ def _attention(db, user) -> list[dict]:
     items: list[dict] = []
     org = user.organization_id
 
+    from ..models import AgentAction
+
+    waiting = db.scalar(select(func.count()).select_from(AgentAction).where(
+        AgentAction.organization_id == org, AgentAction.status == "pending")) or 0
+    if waiting:
+        items.append({"kind": "approvals", "href": "approvals.html", "title": f"{waiting} agent action"
+                      f"{'s' if waiting != 1 else ''} waiting for approval",
+                      "detail": "Recaps, reminders, agendas or overdue tasks prepared by the AI agents"})
+
     def meetings(*where):
         return db.scalars(visible_meetings(user).where(*where).order_by(Meeting.scheduled_at.desc()).limit(ATTENTION_LIMIT))
 
