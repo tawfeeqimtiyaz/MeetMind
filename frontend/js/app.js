@@ -177,6 +177,7 @@
       }
       setNav(user);
       M.showSignedInUser();
+      if (user.role === "admin") refreshApprovalsBadge();
       return user;
     } catch (err) {
       if (err.status === 401) {
@@ -192,6 +193,15 @@
     document.querySelectorAll("[data-admin-only]").forEach((el) => { el.hidden = user.role !== "admin"; });
     document.querySelectorAll("[data-member-only]").forEach((el) => { el.hidden = user.role === "admin"; });
     document.querySelectorAll("[data-home-link]").forEach((el) => { el.setAttribute("href", M.homeFor(user)); });
+  }
+
+  // "Approvals 3" in the sidebar: what the AI agents prepared and is waiting for an admin
+  async function refreshApprovalsBadge(known) {
+    let n = known;
+    if (n == null) {
+      try { n = (await M.api.get("/agents/actions?status=pending&limit=1")).pending; } catch (e) { return; }
+    }
+    document.querySelectorAll("[data-approvals-count]").forEach((el) => { el.textContent = n || ""; el.hidden = !n; });
   }
 
   function showPageError(container, err) {
@@ -244,6 +254,6 @@
   Object.assign(M, {
     h, append, replace, icon, empty, loading, skeleton, badge, markdownLite,
     formatDateTime, formatDate, isOverdue, initials, personName, plural,
-    requireUser, showPageError,
+    requireUser, showPageError, refreshApprovalsBadge,
   });
 })();

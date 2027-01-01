@@ -36,6 +36,9 @@
       <a class="nav-item" href="tasks.html">
         <svg class="icon"><use href="assets/icons.svg#i-tasks"/></svg>Tasks board
       </a>
+      <a class="nav-item" href="approvals.html" data-admin-only hidden>
+        <svg class="icon"><use href="assets/icons.svg#i-shield"/></svg>Approvals<span class="count" data-approvals-count hidden></span>
+      </a>
       <a class="nav-item" href="ask.html">
         <svg class="icon"><use href="assets/icons.svg#i-sparkles"/></svg>Ask MeetMind
       </a>
@@ -123,6 +126,24 @@
                     <span id="ai-model"></span>
                   </div>
                   <div id="summary"></div>
+                </section>
+
+                <!-- AI agents (admins): prepared drafts wait in Approvals -->
+                <section class="card agents-card" aria-labelledby="agents-title" id="agents-card" hidden>
+                  <div class="card-header">
+                    <div>
+                      <h2 class="card-title" id="agents-title">
+                        <svg class="icon"><use href="assets/icons.svg#i-sparkles"/></svg>AI agents
+                      </h2>
+                      <p class="card-subtitle">Let an agent prepare the next step. You'll check it in Approvals before anything is sent.</p>
+                    </div>
+                  </div>
+                  <div class="row">
+                    <button class="btn btn-secondary" type="button" id="agent-recap">✉ Draft recap email</button>
+                    <button class="btn btn-secondary" type="button" id="agent-agenda">📝 Prepare agenda</button>
+                    <a class="btn btn-ghost btn-sm" href="approvals.html" id="agent-approvals" hidden>Open Approvals</a>
+                  </div>
+                  <p class="small muted" id="agent-hint"></p>
                 </section>
 
                 <section class="card" aria-labelledby="shifts-title" id="shifts-card" hidden>

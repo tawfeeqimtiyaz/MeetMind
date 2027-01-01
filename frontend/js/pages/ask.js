@@ -69,6 +69,62 @@
     } catch (e) { toast("Couldn’t copy. Select the text and copy it instead.", "error"); }
   }
 
+  /* ---------- what the supervisor prepared: approve right here, or edit it in Approvals ---------- */
+  function preview(a) {
+    const p = a.payload || {};
+    if (a.kind === "nudge_email") {
+      return [h("p", {}, h("strong", {}, "To: "), p.name || p.to), h("p", {}, p.message),
+        p.note ? h("p", { class: "muted" }, "“" + p.note + "”") : null,
+        h("ul", { class: "mini-list" }, (p.tasks || []).map((x) => h("li", {}, x.title, h("span", { class: "muted" }, " · " + x.when))))];
+    }
+    if (a.kind === "recap_email") return [h("p", {}, h("strong", {}, p.subject)), h("p", {}, p.intro)];
+    if (a.kind === "agenda") {
+      return [h("p", {}, h("strong", {}, "Goal: "), p.goal),
+        h("ol", { class: "mini-list" }, (p.items || []).map((i) => h("li", {}, i.title, h("span", { class: "muted" }, ` · ${i.minutes} min${i.owner_name ? " · " + i.owner_name : ""}`))))];
+    }
+    return [h("p", {}, a.summary || "")];
+  }
+
+  function actionCard(a) {
+    const approve = h("button", { class: "btn btn-primary btn-sm", type: "button" }, "Approve & send");
+    const reject = h("button", { class: "btn btn-ghost btn-sm", type: "button" }, "Reject");
+    const status = h("span", { class: "small muted" });
+    const decide = async (what) => {
+      approve.disabled = reject.disabled = true;
+      try {
+        const { action } = await api.post(`/agents/actions/${a.id}/${what}`, what === "approve" ? {} : undefined);
+        status.textContent = action.status === "done" ? "✓ Sent" : action.status === "rejected" ? "Rejected" : (action.error || action.status);
+        if (M.refreshApprovalsBadge) M.refreshApprovalsBadge();
+      } catch (err) { toast(err.message, "error"); approve.disabled = reject.disabled = false; }
+    };
+    approve.addEventListener("click", () => decide("approve"));
+    reject.addEventListener("click", () => decide("reject"));
+    return h("div", { class: "action-card" },
+      h("div", { class: "approval-head" }, h("span", { class: "badge badge-ai" }, a.agent_label), h("strong", {}, a.title)),
+      a.warnings && a.warnings.length ? h("p", { class: "text-warning small" }, "⚠ " + a.warnings[0]) : null,
+      preview(a),
+      h("div", { class: "row" }, approve, h("a", { class: "btn btn-ghost btn-sm", href: "approvals.html#waiting" }, "Edit in Approvals"), reject, status));
+  }
+
+  function planCard(run) {
+    const confirm = h("button", { class: "btn btn-primary btn-sm", type: "button", disabled: !(run.plan && run.plan.steps.length) }, "Confirm");
+    const cancel = h("button", { class: "btn btn-ghost btn-sm", type: "button" }, "Cancel");
+    const status = h("span", { class: "small muted" });
+    const go = async (what) => {
+      confirm.disabled = cancel.disabled = true;
+      try {
+        await api.post(`/agent-runs/${run.id}/${what}`);
+        status.textContent = what === "confirm" ? "✓ Done: tasks updated and owners emailed" : "Cancelled";
+      } catch (err) { toast(err.message, "error"); confirm.disabled = cancel.disabled = false; }
+    };
+    confirm.addEventListener("click", () => go("confirm"));
+    cancel.addEventListener("click", () => go("cancel"));
+    return h("div", { class: "action-card" },
+      (run.plan && run.plan.warnings || []).map((w) => h("p", { class: "text-warning small" }, "⚠ " + w)),
+      h("div", { class: "row" }, confirm, cancel,
+        h("a", { class: "btn btn-ghost btn-sm", href: `meeting.html?id=${encodeURIComponent(run.meeting_id)}#tasks` }, "Open the meeting"), status));
+  }
+
   async function ask(question) {
     const q = question.trim();
     if (!q || asking) return;
@@ -82,7 +138,11 @@
     add(pending.el);
     try {
       await ready;
-      const { answer, model, sources, tools } = await api.post("/search/ask", { question: q, history: history.slice(-6) });
+      // the supervisor: answers questions, and (admins) prepares reminders, recaps, agendas and task changes
+      const reply = await api.post("/assistant/chat", { message: q, history: history.slice(-6) });
+      const { answer, model } = reply;
+      const sources = reply.sources || [];
+      const tools = reply.tools || [];
       history.push({ role: "user", content: q }, { role: "assistant", content: answer });
       const looked = [...new Set((tools || []).map((x) => TOOLS[x] || x))];
       const cite = (n) => (sources.some((s) => s.n === n) ? `#src-${t}-${n}` : null);
@@ -93,6 +153,8 @@
         h("ol", { class: "sources" }, sources.map((s) => sourceCard(s, `src-${t}-${s.n}`)))) : null;
       replace(pending.bubble,
         M.markdownLite(answer, { cite }),
+        (reply.actions || []).map(actionCard),
+        reply.run ? planCard(reply.run) : null,
         sourcesBox,
         h("div", { class: "msg-actions" }, copyBtn,
           h("span", { class: "msg-meta", style: "margin:0" }, (looked.length ? "Looked in " + looked.join(", ") : "") + (model ? (looked.length ? " · " : "") + "answered by " + shortModel(model) : ""))),

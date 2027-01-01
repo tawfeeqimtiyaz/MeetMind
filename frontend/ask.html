@@ -39,6 +39,9 @@
       <a class="nav-item" href="tasks.html">
         <svg class="icon"><use href="assets/icons.svg#i-tasks"/></svg>Tasks board
       </a>
+      <a class="nav-item" href="approvals.html" data-admin-only hidden>
+        <svg class="icon"><use href="assets/icons.svg#i-shield"/></svg>Approvals<span class="count" data-approvals-count hidden></span>
+      </a>
       <a class="nav-item" href="ask.html" aria-current="page">
         <svg class="icon"><use href="assets/icons.svg#i-sparkles"/></svg>Ask MeetMind
       </a>
@@ -69,7 +72,7 @@
         <div class="page-header">
           <div>
             <h1>Ask MeetMind</h1>
-            <p>Ask about any of your meetings and attached documents. Every answer shows its sources.</p>
+            <p>Ask about your meetings, documents and slides. Admins can also ask me to remind someone, draft a recap or an agenda, or change tasks: you approve before anything is sent.</p>
           </div>
           <button class="btn btn-secondary btn-sm" type="button" id="new-chat" hidden>
             <svg class="icon"><use href="assets/icons.svg#i-plus"/></svg>New conversation

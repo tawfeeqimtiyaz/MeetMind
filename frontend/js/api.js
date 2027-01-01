@@ -98,9 +98,7 @@
   function upload(path, formData, onProgress) {
     return new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest();
-
       xhr.open("POST", API_BASE_URL + "/api" + path);
-
       const token = load(TOKEN_KEY);
 
       if (token) xhr.setRequestHeader("Authorization", "Bearer " + token);

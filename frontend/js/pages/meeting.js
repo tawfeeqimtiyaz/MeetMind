@@ -156,6 +156,7 @@
     renderBanner();
     renderStepper();
     renderSummary();
+    renderAgentsCard();
     renderBullets("shifts", meeting.strategy_shifts);
     renderBullets("questions", meeting.open_questions);
     renderFollowUps();
@@ -334,8 +335,12 @@
           ),
           t.suggested_owner && !t.assignee && !t.assignee_email
             ? h("p", { class: "small muted" }, `The AI heard “${t.suggested_owner}” but couldn’t match a participant.`) : null,
+          h("p", { class: "memory-hint", id: "hint-" + t.id, hidden: true }),
         ),
       );
+      el.ownerSelect = owner;
+      el.task = t;
+      el.id = "draft-" + t.id;
       keep.addEventListener("change", () => { el.classList.toggle("is-discarded", !keep.checked); updateButton(); });
       return { t, keep, el };
     });
@@ -370,6 +375,57 @@
       h("div", { class: "review-actions" }, h("span", { class: "small muted" }, "Unticked drafts are discarded."), button));
   }
 
+  // Team memory: "💡 Maya usually handles api, documentation" for drafts without an owner
+  async function showOwnerHints() {
+    let suggestions = {};
+    try { ({ suggestions } = await api.get(`/meetings/${id}/owner-suggestions`)); } catch (e) { return; }
+    for (const [taskId, s] of Object.entries(suggestions)) {
+      const hint = $("hint-" + taskId);
+      const row = $("draft-" + taskId);
+      if (!hint || !row) continue;
+      replace(hint, "💡 ", h("strong", {}, s.name || s.email), ` usually handles ${s.topics.join(", ")}. `,
+        h("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: () => {
+          const select = row.ownerSelect;
+          if (![...select.options].some((o) => o.value === s.email)) select.append(h("option", { value: s.email }, s.name || s.email));
+          select.value = s.email;
+          patchTask(row.task, { assignee_email: s.email }, select);
+          hint.hidden = true;
+        } }, "Use"));
+      hint.hidden = false;
+    }
+  }
+
+  /* --- AI agents card: recap after processing, agenda before a scheduled meeting --- */
+  function renderAgentsCard() {
+    $("agents-card").hidden = !isAdmin;
+    if (!isAdmin) return;
+    $("agent-recap").hidden = !meeting.summary;
+    $("agent-agenda").hidden = meeting.status !== "scheduled";
+    $("agents-card").hidden = $("agent-recap").hidden && $("agent-agenda").hidden;
+  }
+
+  async function startAgent(name, button) {
+    button.disabled = true;
+    const label = button.textContent;
+    button.textContent = name === "followup" ? "Writing the recap…" : "Preparing the agenda…";
+    try {
+      await api.post(`/agents/run/${name}`, { meeting_id: id });
+      $("agent-hint").textContent = name === "followup"
+        ? "The recap is ready in Approvals: check the wording, then approve to send it."
+        : "The agenda is ready in Approvals: adjust the points, then approve to save and send it.";
+      $("agent-approvals").hidden = false;
+      toast("Ready for your approval.", "success");
+      if (M.refreshApprovalsBadge) M.refreshApprovalsBadge();
+    } catch (err) {
+      toast(err.message, "error");
+    } finally {
+      button.disabled = false;
+      button.textContent = label;
+    }
+  }
+  $("agent-recap").addEventListener("click", (e) => startAgent("followup", e.currentTarget));
+  $("agent-agenda").addEventListener("click", (e) => startAgent("prep", e.currentTarget));
+
   async function deleteTask(task) {
     if (!(await M.confirmDialog({ title: "Delete this task?", body: `“${task.title}” will be removed.`, confirmLabel: "Delete", danger: true }))) return;
     try { await api.del("/tasks/" + task.id); toast("Task deleted."); load(); }
@@ -385,6 +441,7 @@
       ? "Drafted by AI from the recording and notes. Keep the right ones, fix owners, dates and priority, then approve."
       : approved.length ? (isAdmin ? "Owners are emailed when tasks are approved, and reminded before deadlines." : "Tick your tasks when they’re done.") : "";
     replace($("review-panel"), reviewing ? reviewPanel(drafts) : null);
+    if (reviewing && drafts.some((t) => !t.assignee && !t.assignee_email)) showOwnerHints();
 
     const list = $("task-list");
     if (approved.length) {

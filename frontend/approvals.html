@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Approvals · MeetMind</title>
+  <link rel="icon" href="assets/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/style.css">
+  <script src="js/theme.js"></script>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+
+<div class="app">
+  <aside class="sidebar" id="sidebar" aria-label="Sidebar">
+    <a class="brand" href="admin.html"><img src="assets/logo.svg" alt="">MeetMind</a>
+    <nav class="nav" aria-label="Main">
+      <a class="nav-item" href="admin.html">
+        <svg class="icon"><use href="assets/icons.svg#i-dashboard"/></svg>Dashboard
+      </a>
+      <a class="nav-item" href="create-meeting.html">
+        <svg class="icon"><use href="assets/icons.svg#i-plus"/></svg>New meeting
+      </a>
+      <a class="nav-item" href="admin.html#meetings">
+        <svg class="icon"><use href="assets/icons.svg#i-calendar"/></svg>Meetings
+      </a>
+      <a class="nav-item" href="admin.html#team">
+        <svg class="icon"><use href="assets/icons.svg#i-users"/></svg>Team
+      </a>
+      <a class="nav-item" href="tasks.html">
+        <svg class="icon"><use href="assets/icons.svg#i-tasks"/></svg>Tasks board
+      </a>
+      <a class="nav-item" href="approvals.html" aria-current="page">
+        <svg class="icon"><use href="assets/icons.svg#i-shield"/></svg>Approvals<span class="count" data-approvals-count hidden></span>
+      </a>
+      <a class="nav-item" href="ask.html">
+        <svg class="icon"><use href="assets/icons.svg#i-sparkles"/></svg>Ask MeetMind
+      </a>
+    </nav>
+    <div class="sidebar-footer">
+      <div class="user-chip">
+        <span class="avatar" aria-hidden="true"></span>
+        <div class="who"><div class="name"></div><div class="role"></div></div>
+        <a class="btn btn-ghost btn-icon" href="login.html?signout=1" aria-label="Sign out" title="Sign out">
+          <svg class="icon"><use href="assets/icons.svg#i-logout"/></svg>
+        </a>
+      </div>
+    </div>
+  </aside>
+
+  <div>
+    <header class="topbar">
+      <button class="btn btn-ghost btn-icon" type="button" data-nav-toggle aria-controls="sidebar"
+              aria-expanded="false" aria-label="Open menu">
+        <svg class="icon icon-lg"><use href="assets/icons.svg#i-menu"/></svg>
+      </button>
+      <a class="brand" href="admin.html"><img src="assets/logo.svg" alt="">MeetMind</a>
+      <span class="avatar" aria-hidden="true"></span>
+    </header>
+
+    <main class="main" id="main">
+      <div class="main-inner">
+        <div class="page-header">
+          <div>
+            <h1>Approvals</h1>
+            <p>What the AI agents prepared for you. Edit anything, then approve, or reject it. Nothing waiting here has been sent.</p>
+          </div>
+        </div>
+
+        <nav class="meeting-tabs" role="tablist" aria-label="Approvals sections" id="tabs">
+          <button class="mtab" role="tab" type="button" data-tab="waiting" aria-selected="true">Waiting <span class="count is-alert" id="count-waiting" hidden></span></button>
+          <button class="mtab" role="tab" type="button" data-tab="history" aria-selected="false">History</button>
+          <button class="mtab" role="tab" type="button" data-tab="agents" aria-selected="false">Agents</button>
+          <button class="mtab" role="tab" type="button" data-tab="memory" aria-selected="false">Team memory</button>
+        </nav>
+
+        <div class="mpanel" id="panel-waiting" role="tabpanel"></div>
+        <div class="mpanel" id="panel-history" role="tabpanel" hidden></div>
+        <div class="mpanel" id="panel-agents" role="tabpanel" hidden>
+          <section class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title"><svg class="icon"><use href="assets/icons.svg#i-sparkles"/></svg>AI agents</h2>
+                <p class="card-subtitle">Turn agents on or off, and choose which may send without waiting for you. Anything the
+                  safety check flags, and anything you ask for in the assistant, always waits for approval.</p>
+              </div>
+            </div>
+            <div id="agents"></div>
+          </section>
+        </div>
+        <div class="mpanel" id="panel-memory" role="tabpanel" hidden>
+          <section class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title"><svg class="icon"><use href="assets/icons.svg#i-users"/></svg>Team memory</h2>
+                <p class="card-subtitle">What the agents learned about who usually handles which work, from the tasks you approved.
+                  Used to suggest owners. Forget a person to start fresh.</p>
+              </div>
+            </div>
+            <div id="memory"></div>
+          </section>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<script src="js/ui.js"></script>
+<script src="js/api.js"></script>
+<script src="js/app.js"></script>
+<script src="js/pages/approvals.js"></script>
+</body>
+</html>

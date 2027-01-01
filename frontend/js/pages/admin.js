@@ -47,7 +47,7 @@
   /* ---------- stats, needs attention, upcoming, charts (one request) ---------- */
   const ATTENTION = {
     live: ["●", "Open"], failed: ["!", "Retry"], review: ["✎", "Review"], starred: ["★", "Open"],
-    overdue: ["!", "View"], urgent: ["⚡", "View"],
+    overdue: ["!", "View"], urgent: ["⚡", "View"], approvals: ["✓", "Review"],
   };
 
   function attentionList(ins) {
