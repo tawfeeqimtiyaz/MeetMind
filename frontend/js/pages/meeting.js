@@ -913,7 +913,7 @@
       if (mediaFor !== r.id) {
         const { url, content_type } = await api.get(`/recordings/${r.id}/playback`);
         const video = (content_type || "").startsWith("video");
-        mediaEl = h(video ? "video" : "audio", { controls: true, preload: "metadata", src: url, class: "media" });
+        mediaEl = h(video ? "video" : "audio", { controls: true, preload: "metadata", src: API_ORIGIN + url, class: "media" });
         mediaFor = r.id;
         replace($("player"),
           h("span", { class: "now", title: r.original_filename }, "▶ " + r.original_filename),
@@ -1036,7 +1036,7 @@
 
   async function download(d) {
     try {
-      const res = await fetch(`/api/documents/${d.id}/download`, { headers: { Authorization: "Bearer " + M.token() } });
+      const res = await fetch(`${API_ORIGIN}/api/documents/${d.id}/download`, { headers: { Authorization: "Bearer " + M.token() } });
       if (!res.ok) throw new Error("Download failed");
       const url = URL.createObjectURL(await res.blob());
       const a = h("a", { href: url, download: d.filename });
@@ -1064,8 +1064,8 @@
       const mine = s.added_by_id === user.id;
       const lines = (s.text || "").split("\n").filter((x) => x.trim());
       return h("article", { class: "slide-card" + (s.status === "failed" ? " is-failed" : ""), id: "slide-" + s.id },
-        h("a", { class: "slide-thumb", href: s.image_url || "#", target: "_blank", rel: "noopener", title: "Open full size" },
-          s.image_url ? h("img", { src: s.image_url, alt: s.title ? "Slide: " + s.title : "Slide", loading: "lazy" }) : null),
+        h("a", { class: "slide-thumb", href: s.image_url ? API_ORIGIN + s.image_url : "#", target: "_blank", rel: "noopener", title: "Open full size" },
+          s.image_url ? h("img", { src: API_ORIGIN + s.image_url, alt: s.title ? "Slide: " + s.title : "Slide", loading: "lazy" }) : null),
         mine || isAdmin ? h("button", { class: "btn btn-icon btn-sm slide-delete", type: "button", "aria-label": "Delete slide",
           title: "Delete", onclick: () => deleteSlide(s) }, icon("i-close")) : null,
         h("div", { class: "slide-body" },

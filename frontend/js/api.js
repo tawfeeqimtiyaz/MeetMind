@@ -1,12 +1,12 @@
+// EC2 backend exposed through Cloudflare Tunnel
+const API_ORIGIN = "https://baby-variable-travis-subscription.trycloudflare.com";
+
 /* MeetMind API client: fetch wrapper + login session (shared by every page). */
 (function () {
   "use strict";
 
   const TOKEN_KEY = "meetmind.token";
   const USER_KEY = "meetmind.user";
-
-  // EC2 backend exposed through Cloudflare Tunnel
-  const API_BASE_URL = "https://hardwood-leader-easter-proceedings.trycloudflare.com";
 
   // Storage can be unavailable (private mode, blocked cookies): never let that break the page
   function load(key) {
@@ -47,7 +47,7 @@
     let res;
 
     try {
-      res = await fetch(API_BASE_URL + "/api" + path, {
+      res = await fetch(API_ORIGIN + "/api" + path, {
         method,
         headers,
         body: payload
@@ -98,7 +98,7 @@
   function upload(path, formData, onProgress) {
     return new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest();
-      xhr.open("POST", API_BASE_URL + "/api" + path);
+      xhr.open("POST", API_ORIGIN + "/api" + path);
       const token = load(TOKEN_KEY);
 
       if (token) xhr.setRequestHeader("Authorization", "Bearer " + token);
