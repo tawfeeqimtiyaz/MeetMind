@@ -52,7 +52,7 @@
   }
 
   async function uploadPiece(recordingId, seq, blob) {
-    const res = await fetch(`/api/recordings/${recordingId}/chunks/${seq}`, {
+    const res = await fetch(`${API_ORIGIN}/api/recordings/${recordingId}/chunks/${seq}`, {
       method: "PUT",
       headers: { Authorization: "Bearer " + M.token(), "Content-Type": "application/octet-stream" },
       body: blob,
