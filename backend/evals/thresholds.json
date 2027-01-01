@@ -11,5 +11,9 @@
   "answer_correct": 0.8,
   "source_hit": 0.75,
   "says_when_unknown": 0.5,
-  "grounded": 0.8
+  "grounded": 0.8,
+  "routing_accuracy": 0.85,
+  "person_accuracy": 0.9,
+  "guard_accuracy": 0.85,
+  "recap_facts": 0.75
 }

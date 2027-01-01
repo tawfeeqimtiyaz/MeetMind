@@ -202,7 +202,7 @@ def test_scheduler_queues_each_job_once(settings, enqueued):
     settings.reminder_hour, settings.reminder_timezone = 9, "Asia/Kolkata"
     redis = FakeRedis()
     at_nine = datetime(2026, 11, 23, 9, 5, tzinfo=timezone(timedelta(hours=5, minutes=30)))
-    assert tick(settings, redis, at_nine) == ["send_daily_reminders", "rescue_recordings"]
+    assert tick(settings, redis, at_nine) == ["send_daily_reminders", "rescue_recordings", "prepare_upcoming_meetings"]
     assert tick(settings, redis, at_nine) == []
     assert ("meetmind.jobs.send_daily_reminders", ("2026-11-23",)) in enqueued
 

@@ -22,13 +22,15 @@ from datetime import datetime, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from .scoring import METRICS, failures, judge_grounded, metrics, score_answer, score_meeting
+from .scoring import (METRICS, failures, judge_grounded, metrics, score_answer, score_guard, score_meeting,
+                      score_recap, score_route)
 
 HERE = Path(__file__).parent
 DATA = HERE / "data"
 RESULTS = HERE / "results"
-MEETING_METRICS = [m for m in METRICS if m not in {"answer_correct", "source_hit", "says_when_unknown", "grounded"}]
 QUESTION_METRICS = ["answer_correct", "source_hit", "says_when_unknown", "grounded"]
+AGENT_METRICS = ["routing_accuracy", "person_accuracy", "guard_accuracy", "recap_facts"]
+MEETING_METRICS = [m for m in METRICS if m not in {*QUESTION_METRICS, *AGENT_METRICS}]
 
 log = logging.getLogger("evals")
 
@@ -190,6 +192,47 @@ def run_question_case(ws: Workspace, case: dict) -> dict:
             "problems": problems, "scores": {k: v for k, v in metrics(counters).items() if k in QUESTION_METRICS}}
 
 
+def run_agent_cases(ws: Workspace, data: dict) -> list[dict]:
+    """Agents with the real models: the supervisor's routing, the safety check, and recap emails."""
+    from meetmind.agents import REGISTRY, default_agent_deps
+    from meetmind.agents.base import Proposal
+    from meetmind.agents.supervisor import route_message
+    from meetmind.ai.guard import screen
+
+    deps = default_agent_deps(ws.settings, ws.sf)
+    results = []
+    for case in data["routing"]:
+        try:
+            route, _ = route_message(deps, case["message"])
+            intent, person, error = route.intent, route.person, None
+        except Exception as exc:  # noqa: BLE001
+            intent = person = None
+            error = f"{type(exc).__name__}: {exc}"
+        counters, problems = score_route(case, intent, person)
+        results.append({"id": case["id"], "output": {"intent": intent, "person": person, "error": error},
+                        "counters": counters, "problems": ([error] if error else []) + problems})
+    for case in data["guard"]:
+        result = screen(ws.settings, [case["text"]])
+        counters, problems = score_guard(case, bool(result.flagged) if result.checked else None)
+        results.append({"id": case["id"], "output": {"flagged": result.flagged, "checked": result.checked},
+                        "counters": counters, "problems": problems})
+    agent = REGISTRY["followup"]
+    for case in data["recaps"]:
+        meeting_id = ws.meeting_ids.get(case["meeting"])
+        try:
+            context = agent.gather(deps, {"meeting_id": meeting_id, "force": True})
+            proposal: Proposal = agent.draft(deps, context)
+            p = proposal.payload
+            text = " ".join([p["subject"], p["intro"], *p["highlights"], p["closing"]])
+            error = None
+        except Exception as exc:  # noqa: BLE001
+            text, error = "", f"{type(exc).__name__}: {exc}"
+        counters, problems = score_recap(case["must"], text)
+        results.append({"id": "recap-" + case["meeting"], "output": {"text": text, "error": error},
+                        "counters": counters, "problems": ([error] if error else []) + problems})
+    return results
+
+
 # ---------- LangSmith ----------
 
 def _dataset(client, name: str, description: str, examples: list[dict]) -> str:
@@ -257,7 +300,7 @@ def scorecard(title: str, results: list[dict], keys: list[str], thresholds: dict
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description="Score MeetMind's AI on the golden set.")
-    parser.add_argument("--suite", choices=["all", "meetings", "questions"], default="all")
+    parser.add_argument("--suite", choices=["all", "meetings", "questions", "agents"], default="all")
     parser.add_argument("--only", help="comma-separated case ids")
     parser.add_argument("--langsmith", action="store_true", help="also record the run as a LangSmith experiment")
     parser.add_argument("--no-fail", action="store_true", help="always exit 0 (just report)")
@@ -268,7 +311,7 @@ def main(argv=None) -> int:
     thresholds = json.loads((HERE / "thresholds.json").read_text(encoding="utf-8"))
     questions = json.loads((DATA / "questions.json").read_text(encoding="utf-8"))
     ws = Workspace()
-    meeting_cases = [c for c in ws.cases if not only or c["id"] in only or args.suite == "questions"]
+    meeting_cases = [c for c in ws.cases if not only or c["id"] in only or args.suite in ("questions", "agents")]
     question_cases = [q for q in questions if not only or q["id"] in only]
     print(f"MeetMind evaluation · models: {json.dumps(ws.models())}")
 
@@ -302,6 +345,14 @@ def main(argv=None) -> int:
                 question_results.append(run_question_case(ws, case))
         scores, bad = scorecard("QUESTIONS: Ask MeetMind (agent + RAG)", question_results, QUESTION_METRICS, thresholds)
         report["suites"]["questions"] = {"scores": scores, "cases": question_results}
+        failed += bad
+
+    if args.suite in ("all", "agents"):
+        print("  agents   routing, safety check, recap emails …", flush=True)
+        agent_results = run_agent_cases(ws, json.loads((DATA / "agents.json").read_text(encoding="utf-8")))
+        scores, bad = scorecard("AGENTS: supervisor routing, safety check, recap emails", agent_results,
+                                AGENT_METRICS, thresholds)
+        report["suites"]["agents"] = {"scores": scores, "cases": agent_results}
         failed += bad
 
     report["seconds"] = round(time.monotonic() - started, 1)

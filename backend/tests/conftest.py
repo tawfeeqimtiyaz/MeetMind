@@ -43,10 +43,60 @@ def settings(tmp_path):
     )
 
 
+class FakeAgentAI:
+    """Stands in for the agents' AI: returns a canned answer per output schema (tests can override)."""
+
+    def __init__(self):
+        self.answers = {}   # schema name -> object or callable(messages) -> object
+        self.calls = []     # (schema name, user prompt)
+
+    def __call__(self, schema, messages, purpose):
+        from meetmind.agents.escalation import EscalationDraft
+        from meetmind.agents.followup import RecapDraft
+        from meetmind.agents.nudge import NudgeDraft
+        from meetmind.agents.prep import AgendaDraft, AgendaItem
+        from meetmind.agents.supervisor import Route
+
+        prompt = messages[-1].content
+        self.calls.append((schema.__name__, prompt))
+        defaults = {
+            "RecapDraft": RecapDraft(subject="Recap: launch plan", intro="We agreed the launch plan.",
+                                     highlights=["Launch on January 12 without calendar sync"],
+                                     closing="Reply if anything is unclear."),
+            "NudgeDraft": NudgeDraft(subject="A quick reminder", message="Your task needs attention. Tell me if you're blocked."),
+            "EscalationDraft": EscalationDraft(option="check_in", new_owner=None, new_deadline=None,
+                                               reason="The owner has few other tasks.", message="How is it going?"),
+            "AgendaDraft": AgendaDraft(goal="Unblock the launch.", items=[
+                AgendaItem(title="Overdue tasks", minutes=10, owner="Maya", why="Some tasks are late"),
+                AgendaItem(title="Open questions", minutes=15, owner=None, why="Still unanswered")],
+                prep_notes=["Check your open tasks"]),
+            "Route": Route(intent="question", person=None, meeting=None, about=None, note=None, instruction=None),
+        }
+        answer = self.answers.get(schema.__name__, defaults.get(schema.__name__))
+        return (answer(prompt) if callable(answer) else answer), "fake:agent-model"
+
+
+class FakeGuard:
+    def __init__(self):
+        self.flag = []   # words that make the check flag a text
+        self.seen = []
+
+    def __call__(self, texts):
+        from meetmind.ai.guard import GuardResult
+
+        self.seen += list(texts)
+        hits = [t for t in texts if any(w in (t or "") for w in self.flag)]
+        return GuardResult(checked=True, flagged=[h[:80] for h in hits])
+
+
 @pytest.fixture
 def app(settings):
+    from meetmind.agents.base import AgentDeps
+
     app = create_app(settings)
     app.state.rag = RAGService(settings, MemoryStore(), FakeEmbedder())  # in-memory search index
+    app.state.agent_ai, app.state.agent_guard = FakeAgentAI(), FakeGuard()
+    app.state.agent_deps = AgentDeps(app.state.session_factory, settings, app.state.agent_ai, app.state.agent_guard)
     Base.metadata.create_all(app.state.engine)
     yield app
     Base.metadata.drop_all(app.state.engine)
