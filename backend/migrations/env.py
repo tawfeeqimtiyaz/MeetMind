@@ -16,7 +16,8 @@ config.set_main_option("sqlalchemy.url", os.environ["DATABASE_URL"])
 target_metadata = Base.metadata
 
 # LangGraph's Postgres checkpointer manages its own tables; keep autogenerate from dropping them
-LANGGRAPH_TABLES = {"checkpoints", "checkpoint_blobs", "checkpoint_writes", "checkpoint_migrations"}
+LANGGRAPH_TABLES = {"checkpoints", "checkpoint_blobs", "checkpoint_writes", "checkpoint_migrations",
+                    "store", "store_migrations", "store_vectors", "vector_migrations"}  # + long-term memory store
 
 
 def include_object(obj, name, type_, reflected, compare_to):
