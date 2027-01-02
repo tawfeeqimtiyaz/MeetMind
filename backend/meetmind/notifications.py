@@ -15,18 +15,17 @@ from collections import defaultdict
 
 from sqlalchemy import select
 
-from . import mailer, task_queue
+from . import mailer
 from .config import Settings
 
 log = logging.getLogger(__name__)
 
 
 def deliver(settings: Settings, to: str, subject: str, html: str, text: str) -> None:
-    """Queue one rendered email for the worker. (Tests replace this to capture emails.)"""
-    from rq import Retry
+    """Send one rendered email via Resend. (Tests replace this to capture emails.)"""
+    from .email import send
 
-    task_queue.enqueue(settings, "meetmind.jobs.send_email", to, subject, html, text,
-                       retry=Retry(max=3, interval=[10, 60, 300]))
+    send(settings, to, subject, html, text)
 
 
 def _send(settings: Settings, to: str, subject: str, template: str, **context) -> bool:
