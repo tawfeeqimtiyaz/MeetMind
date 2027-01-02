@@ -49,12 +49,6 @@ class Settings(BaseSettings):
     smtp_ssl: bool = False       # port 465 services
     mail_from: str = "MeetMind <no-reply@meetmind.local>"
 
-    # ---------- Email (Resend) ----------
-    # Replaces SMTP/Mailpit: send transactional email through Resend's API.
-    # Set RESEND_API_KEY and RESEND_FROM_EMAIL in the environment.
-    resend_api_key: str = ""
-    resend_from_email: str = "MeetMind <no-reply@meetmind.local>"
-
     # ---------- AI providers (open-source models) ----------
     # Each provider is used only if configured. Order of use: NVIDIA -> Groq -> local Ollama.
     # Model IDs are config, not code: check them against each provider's /models list.
